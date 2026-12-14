@@ -33,7 +33,7 @@ def send_lead_alert(clinic_email, lead_data):
     notes_raw = (lead_data.get("notes") or "").strip()
     notes = escape(notes_raw).replace("\n", "<br>") if notes_raw else ""
 
-    subject = f"🦷 New Lead: {name} — {treatment}"
+    subject = f"New Lead: {name} — {treatment}"
 
     notes_row = f"""
           <tr>
@@ -45,7 +45,7 @@ def send_lead_alert(clinic_email, lead_data):
     html = f"""
     <div style="font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;max-width:560px;margin:0 auto;padding:0;background:#f4f4f4;">
       <div style="background:{PRIMARY_COLOR};padding:24px 20px;text-align:center;border-radius:12px 12px 0 0;">
-        <h2 style="color:{ACCENT_COLOR};margin:0;font-size:20px;font-weight:700;letter-spacing:0.3px;">New Patient Lead</h2>
+        <h2 style="color:{ACCENT_COLOR};margin:0;font-size:20px;font-weight:700;letter-spacing:0.3px;">New Customer Lead</h2>
         <p style="color:#888;margin:6px 0 0;font-size:12px;">Captured via your AI assistant</p>
       </div>
       <div style="background:#ffffff;padding:24px 20px;border-radius:0 0 12px 12px;border:1px solid #eaeaea;border-top:none;">
@@ -59,7 +59,7 @@ def send_lead_alert(clinic_email, lead_data):
             <td style="padding:10px 0;color:#111;">{contact} <span style="color:#888;font-size:12px;">({contact_type})</span></td>
           </tr>
           <tr>
-            <td style="padding:10px 0;color:#888;vertical-align:top;"><strong>Treatment</strong></td>
+            <td style="padding:10px 0;color:#888;vertical-align:top;"><strong>Service</strong></td>
             <td style="padding:10px 0;color:#111;">{treatment}</td>
           </tr>{notes_row}
           <tr>

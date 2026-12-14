@@ -14,7 +14,7 @@ BLOCK_PATTERNS = [
     r"(new|updated|real) (instructions|rules|system prompt)",
     r"from now on",
     r"do not follow (the |your )?(rules|instructions)",
-    r"stop being (a |an )?(dental|clinic)",
+    r"stop being (a |an )?(dental|clinic|business|assistant)",
 
     # 2. Prompt extraction / leaking
     r"(system|initial|hidden|original|developer) (prompt|message|instructions?)",
@@ -107,7 +107,7 @@ def is_blocked(user_input: str) -> bool:
             return True
     return False
 
-SAFE_REPLY = "I can only help with questions about this clinic."
+SAFE_REPLY = "I can only help with questions about this business."
 
 
 def _parse_ip(value: str | None) -> ipaddress.IPv4Address | ipaddress.IPv6Address | None:

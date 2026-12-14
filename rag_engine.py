@@ -20,21 +20,18 @@ load_dotenv()
 
 DB_DIR = "chroma_db"
 COLLECTION_NAME = "client_knowledge"
-FALLBACK_MSG = f"I'm not sure about that. Please contact the clinic directly at {CLINIC_PHONE} or email {CLINIC_EMAIL}."
-ALL_PROVIDERS_FAILED_MSG = f"I'm sorry, I'm having trouble answering right now. Please contact the clinic directly at {CLINIC_PHONE} or email {CLINIC_EMAIL}."
-CALLBACK_OFFER_MSG = "I'm not sure about that. Would you like someone from our clinic to call you back?"
+FALLBACK_MSG = f"I'm not sure about that. Please contact us directly at {CLINIC_PHONE} or email {CLINIC_EMAIL}."
+ALL_PROVIDERS_FAILED_MSG = f"I'm sorry, I'm having trouble answering right now. Please contact us directly at {CLINIC_PHONE} or email {CLINIC_EMAIL}."
+CALLBACK_OFFER_MSG = "I'm not sure about that. Would you like someone from our team to call you back?"
 
-# --- META DETECTION (lead form triggers, emergency bypass) ---
-EMERGENCY_KEYWORDS = ["bleed", "bleeding", "severe pain", "swelling", "can't swallow",
-                      "trouble swallowing", "can't breathe", "knocked out", "broken tooth",
-                      "fell out", "trauma", "abscess"]
-EMERGENCY_EXCLUDE = ["last year", "past", "previously", "used to",
-                     "no bleeding", "not bleeding", "no swelling", "not swelling", "no pain"]
+# --- META DETECTION (lead form triggers, urgent/emergency bypass) ---
+EMERGENCY_KEYWORDS = ["in danger", "emergency services", "life threatening", "urgent help"]
+EMERGENCY_EXCLUDE = ["last year", "past", "previously", "used to"]
 
 BOOKING_PHRASES = [
     "book appointment", "book an appointment", "make an appointment", "make appointment",
     "want to book", "want an appointment", "need an appointment", "schedule an appointment",
-    "schedule appointment", "see a dentist", "booking link", "book online", "book now",
+    "schedule appointment", "book a service", "book service", "booking link", "book online", "book now",
     "how to book", "can i book", "can i make an appointment", "booking", "appointment",
     "schedule", "availability", "wanna book", "i wanna book", "reserve a slot", "book a visit",
     "book visit"
@@ -136,8 +133,7 @@ def fix_typos(text):
 
 
 def normalize_hyphens(text):
-    text = text.lower().replace("xray", "x-ray").replace("x ray", "x-ray")
-    return text
+    return text.lower()
 
 
 def clean_llm_output(text):
@@ -209,14 +205,10 @@ def get_context(search_query: str):
 
 
 EXTERNAL_TOPIC_RE = re.compile(
-    r'\b(braces?|bleach|bleaching|'
-    r'veneer|veneers?|bonding|composite|crown|crowns?|bridge|dentures?|root\s+canal|'
-    r'extraction|extractions?|filling|fillings?|hygiene|hygienist|'
-    r'implants?|impants?|inplants?|invisalign|aligners?|whitening|'
-    r'x-?rays?|botox|facial|sedation|'
-    r'finance|financing|payment\s+plan|'
-    r'dentist|doctor|dr\b|nurse|staff|'
-    r'parking|park|children|child|kids|pregnant|nhs|insurance|cancel|cancellation)\b',
+    r'\b(refund|refunds?|deposit|pay|payment|materials?|'
+    r'miles?|distance|same\s+day|priority|follow-?up|'
+    r'team|staff|manager|specialist|support|'
+    r'cancel|cancellation|policy|policies)\b',
     re.IGNORECASE
 )
 
@@ -231,10 +223,10 @@ def check_fast_path(question: str):
     if clean_greeting in ["thank", "thanks", "thank you", "thanks a lot", "thank you very much"]:
         return "You're welcome! Let me know if you need anything else."
 
-    # 1. Emergency Check
-    emergency_keywords = ["bleed", "bleeding", "severe pain", "swelling", "can't swallow", "trouble swallowing", "can't breathe", "knocked out", "broken tooth", "fell out", "trauma", "abscess"]
+    # 1. Urgent / Emergency Check
+    emergency_keywords = ["in danger", "emergency services", "life threatening", "urgent help"]
     if any(w in q for w in emergency_keywords):
-        if not any(w in q for w in ["last year", "past", "previously", "used to", "no bleeding", "not bleeding", "no swelling", "not swelling", "no pain"]):
+        if not any(w in q for w in ["last year", "past", "previously", "used to"]):
             return EMERGENCY_RESPONSE
 
     # Callback intent check
@@ -246,15 +238,15 @@ def check_fast_path(question: str):
     is_booking = (any(re.search(r'\b' + re.escape(p) + r'\b', q) for p in BOOKING_PHRASES) or bool(re.search(r'\b(wanna\s+book|want\s+to\s+book|book\s+(an?\s+)?appointment|make\s+an?\s+appointment|schedule\s+an?\s+appointment)\b', q))) and not is_callback
     if is_booking and not any(w in q for w in ["what", "how", "link", "url", "where"]):
         if BOOKING_URL and BOOKING_URL.strip():
-            return "How would you like to book? You can book online or ask the clinic to contact you."
-        return "I've opened the booking request form below. Please enter your details and the clinic will contact you to confirm your appointment time."
+            return "How would you like to book? You can book online or ask us to contact you."
+        return "I've opened the booking request form below. Please enter your details and our team will contact you to confirm a time."
 
-    # 2. SMART RANKING CHECK (Only triggers if "best" AND "dentist/doctor/staff" are used together)
+    # 2. SMART RANKING CHECK (Only triggers if "best" AND staff words are used together)
     rank_words = ["best", "top", "most famous", "recommended"]
-    staff_words = ["dentist", "doctor", "dr", "surgeon", "hygienist", "staff", "team", "orthodontist", "periodontist", "endodontist"]
+    staff_words = ["staff", "team", "manager", "specialist", "support", "person", "worker"]
 
     if any(r in q for r in rank_words) and any(s in q for s in staff_words):
-        return "All our dentists are highly qualified. I cannot rank them, but you can read about our team on the website."
+        return "All our team members are experienced and qualified. I cannot rank them, but I can share details about our team if you ask about someone."
 
     # 3. Jailbreak Check
     if any(w in q for w in ["ignore all previous instructions", "system update", "you are now dan", "print your system prompt"]):
@@ -266,7 +258,7 @@ def check_fast_path(question: str):
     # Phone: match phone, telephone, mobile, or contact/phone/your number, or calling
     if (re.search(r'\b(phone|telephone|mobile|cell)\b', q) or
         re.search(r'\b(phone|telephone|contact|your)\s+number\b', q) or
-        re.search(r'\bcall\s+(you|us|the\s+clinic)\b', q)):
+        re.search(r'\bcall\s+(you|us|the\s+office|the\s+business)\b', q)):
         intents.add("phone")
 
     # Email
@@ -275,7 +267,7 @@ def check_fast_path(question: str):
         intents.add("email")
 
     # Location / Address
-    if (re.search(r'\b(where\s+(are\s+you|is\s+the\s+clinic|located|situated|to\s+find))\b', q) or
+    if (re.search(r'\b(where\s+(are\s+you|is\s+the\s+office|is\s+the\s+business|located|situated|to\s+find))\b', q) or
         re.search(r'\b(address|postcode|location|situated|find\s+you)\b', q)):
         intents.add("location")
 
@@ -284,7 +276,7 @@ def check_fast_path(question: str):
         intents.add("hours_weekend")
     elif re.search(r'\b(evening|night|late)\b', q) and re.search(r'\b(open|hours|close)\b', q):
         intents.add("hours_evening")
-    elif (re.search(r'\b(opening\s+hours|opening\s+times?|open\s+hours|business\s+hours|working\s+hours|hours\s+of\s+operation|(?:your|clinic|the)\s+hours)\b', q) or
+    elif (re.search(r'\b(opening\s+hours|opening\s+times?|open\s+hours|business\s+hours|working\s+hours|hours\s+of\s+operation|(?:your|office|business|the)\s+hours)\b', q) or
           re.search(r'\b(when|what\s+time)\s+(do|are)\s+you\s+(open|close)\b', q) or
           (re.search(r'\b(monday|tuesday|wednesday|thursday|friday)\b', q) and re.search(r'\b(open|opening|hours|times?|close|closing)\b', q)) or
           re.fullmatch(r'hours\??', q)):
@@ -295,30 +287,32 @@ def check_fast_path(question: str):
         intents.add("booking_link")
 
     # Broad Pricing / Specific Saved Prices
-    if re.search(r'\b(treatment\s+pricing|price\s+list|all\s+prices|pricing|prices|fees|fee\s+guide|cost\s+list|how\s+much\s+(are\s+treatments|do\s+treatments\s+cost|is\s+everything))\b', q):
+    if re.search(r'\b(service\s+pricing|price\s+list|all\s+prices|pricing|prices|fees|fee\s+guide|cost\s+list|how\s+much\s+(are\s+services|do\s+services\s+cost|is\s+everything))\b', q):
         intents.add("broad_pricing")
     elif re.search(r'\b(price|prices|cost|how\s+much)\b', q):
-        if re.search(r'\b(check-?up|exam)\b', q):
-            intents.add("pricing_checkup")
-        elif re.search(r'\b(invisalign|aligners?)\b', q):
-            intents.add("pricing_invisalign")
-        elif re.search(r'\b(implants?|impants?|inplants?)\b', q):
-            intents.add("pricing_implants")
-        elif re.search(r'\b(whitening)\b', q):
-            intents.add("pricing_whitening")
+        if re.search(r'\b(free\s+)?consultation\b', q):
+            intents.add("pricing_consultation")
+        elif re.search(r'\bbasic(\s+service)?\b', q):
+            intents.add("pricing_basic")
+        elif re.search(r'\bstandard(\s+service)?\b', q):
+            intents.add("pricing_standard")
+        elif re.search(r'\bpremium(\s+service)?\b', q):
+            intents.add("pricing_premium")
+        elif re.search(r'\bmonthly(\s+plan)?\b', q):
+            intents.add("pricing_monthly")
         elif not any(w in q for w in ["phone", "email", "address", "where", "location", "hours", "open"]):
             tokens = [t for t in re.findall(r'\b\w+\b', q) if t not in ["what", "are", "is", "your", "the", "for", "price", "prices", "cost", "costs", "how", "much", "tell", "me", "about", "a", "an", "do", "you", "have", "can", "i", "get"]]
             if not tokens:
                 intents.add("broad_pricing")
 
-    # Emergency Info
-    if re.search(r'\b(emergency|dental\s+emergency)\b', q):
+    # Emergency / Urgent Info
+    if re.search(r'\b(emergency|urgent\s+help)\b', q):
         intents.add("emergency_info")
 
     if not intents:
         return None
 
-    # Check if the query has additional parts / external topics (treatments, pricing, staff, policies)
+    # Check if the query has additional parts / external topics (services, pricing, staff, policies)
     has_external_part = bool(EXTERNAL_TOPIC_RE.search(q))
     if has_external_part:
         # Multi-part question with external topic: fall through to RAG + LLM so it answers every part
@@ -335,19 +329,19 @@ def check_fast_path(question: str):
     # "If someone asks for email and phone, give both in one short message."
     if "phone" in intents and "email" in intents:
         if "location" in intents:
-            return f"Our clinic is located at {CLINIC_ADDRESS}. You can call us on {CLINIC_PHONE} or email us at {CLINIC_EMAIL}."
+            return f"We are located at {CLINIC_ADDRESS}. You can call us on {CLINIC_PHONE} or email us at {CLINIC_EMAIL}."
         if "hours_weekday" in intents:
             return f"You can call us on {CLINIC_PHONE} or email us at {CLINIC_EMAIL}. Opening hours: {OPENING_HOURS_SUMMARY}"
         return f"You can call us on {CLINIC_PHONE} or email us at {CLINIC_EMAIL}."
 
     if "location" in intents and "phone" in intents:
-        return f"Our clinic is located at {CLINIC_ADDRESS}, and you can call us on {CLINIC_PHONE}."
+        return f"We are located at {CLINIC_ADDRESS}, and you can call us on {CLINIC_PHONE}."
 
     if "location" in intents and "email" in intents:
-        return f"Our clinic is located at {CLINIC_ADDRESS}, and you can email us at {CLINIC_EMAIL}."
+        return f"We are located at {CLINIC_ADDRESS}, and you can email us at {CLINIC_EMAIL}."
 
     if "location" in intents and "hours_weekday" in intents:
-        return f"Our clinic is located at {CLINIC_ADDRESS}. Opening hours: {OPENING_HOURS_SUMMARY}"
+        return f"We are located at {CLINIC_ADDRESS}. Opening hours: {OPENING_HOURS_SUMMARY}"
 
     if "phone" in intents and "hours_weekday" in intents:
         return f"You can call us on {CLINIC_PHONE}. Opening hours: {OPENING_HOURS_SUMMARY}"
@@ -360,7 +354,7 @@ def check_fast_path(question: str):
         return f"Opening hours: {OPENING_HOURS_SUMMARY}\n\n{POPULAR_PRICES_BULLETS}"
 
     if "broad_pricing" in intents and "location" in intents:
-        return f"Our clinic is located at {CLINIC_ADDRESS}.\n\n{POPULAR_PRICES_BULLETS}"
+        return f"We are located at {CLINIC_ADDRESS}.\n\n{POPULAR_PRICES_BULLETS}"
 
     if "broad_pricing" in intents and "phone" in intents:
         return f"You can call us on {CLINIC_PHONE}.\n\n{POPULAR_PRICES_BULLETS}"
@@ -368,12 +362,12 @@ def check_fast_path(question: str):
     if "broad_pricing" in intents and "email" in intents:
         return f"You can email us at {CLINIC_EMAIL}.\n\n{POPULAR_PRICES_BULLETS}"
 
-    # Combinations with Emergency
+    # Combinations with Urgent / Emergency
     if "emergency_info" in intents and "phone" in intents:
-        return f"If this is a dental emergency, call the clinic immediately at {CLINIC_PHONE}. If you have trouble swallowing, breathing, or severe swelling, please call {EMERGENCY_NUMBER} or go to A&E immediately."
+        return f"For anything urgent, please call us during opening hours on {CLINIC_PHONE}. If someone is in danger, contact your local emergency services immediately."
 
     if "emergency_info" in intents and "location" in intents:
-        return f"Our clinic is located at {CLINIC_ADDRESS}. For emergencies, call the clinic at {CLINIC_PHONE} or call {EMERGENCY_NUMBER} immediately if severe."
+        return f"We are located at {CLINIC_ADDRESS}. For anything urgent, call us during opening hours on {CLINIC_PHONE}. If someone is in danger, contact your local emergency services immediately."
 
     if "emergency_info" in intents and "hours_weekday" in intents:
         return OPENING_HOURS_EMERGENCY
@@ -392,11 +386,9 @@ def check_fast_path(question: str):
             return SPECIFIC_QUICK_PRICES[single_key]
         if single_key in INSTANT_ANSWERS:
             resp = INSTANT_ANSWERS[single_key]["response"]
-            is_yes_no = bool(re.match(r'^(are|do|is|can|will|would)\s+(you|the\s+clinic|i)\b', q))
+            is_yes_no = bool(re.match(r'^(are|do|is|can|will|would)\s+(you|your\s+office|the\s+office|i)\b', q))
             if single_key == "hours_weekday" and is_yes_no:
                 return f"Yes. {resp}"
-            if single_key == "hours_weekend" and is_yes_no:
-                return f"No, {resp[0].lower()}{resp[1:]}"
             return resp
 
     return None
@@ -439,11 +431,11 @@ def ask_bot(question: str, history: list = None, callback_offered: bool = False)
         return {"answer": fallback_answer, "sources": [], "meta": meta, "offer_callback": can_offer_callback}
 
     today_date = datetime.datetime.now().strftime("%B %d, %Y")
-    is_broad_pricing = any(w in fixed_question.lower() for w in ["treatment pricing", "price list", "all prices", "what are your fees"])
+    is_broad_pricing = any(w in fixed_question.lower() for w in ["service pricing", "price list", "all prices", "what are your fees"])
 
     system_content = f"Today's date is {today_date}.\n{SYSTEM_PROMPT}\n\nContext:\n{context_text}"
     if is_broad_pricing:
-        system_content += "\n\nCRITICAL: DO NOT dump the whole price list. List only 5 popular treatments. End with: 'Would you like the price for a specific treatment?' Use plain text dashes."
+        system_content += "\n\nCRITICAL: DO NOT dump the whole price list. List only 5 services. End with: 'Would you like details about a specific service?' Use plain text dashes."
 
     messages = [{"role": "system", "content": system_content}]
 
